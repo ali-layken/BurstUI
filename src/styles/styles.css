@@ -234,6 +234,7 @@ html {
   position: sticky;
   top: 6rem;
   width: 31rem;
+  flex-shrink: 0; /* below 1464px the content panel narrows, never the sidebar (src/lib/breakpoint.ts) */
   padding: 1.25rem 1rem;
   border-radius: 0.375rem;
 }
