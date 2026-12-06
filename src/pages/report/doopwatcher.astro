@@ -9,5 +9,15 @@ import ReportForm from "../../components/ReportForm.astro";
   path="/report/doopwatcher"
   robots="noindex"
 >
+  <!-- DoopWatcher's uninstall step opens this page with ?from=uninstall (its overwolf/uninstall-survey.js): that visit
+       belongs on the uninstall survey. Before anything is drawn, and without a history entry. Only ?build= goes along. -->
+  <script is:inline slot="head">
+    (function () {
+      var q = new URLSearchParams(location.search);
+      if (q.get("from") !== "uninstall") return;
+      var build = q.get("build");
+      location.replace("/uninstall/doopwatcher" + (build ? "?build=" + encodeURIComponent(build.replace(/ /g, "+")) : ""));
+    })();
+  </script>
   <ReportForm app="doopwatcher" />
 </Base>

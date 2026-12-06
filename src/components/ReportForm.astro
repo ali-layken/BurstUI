@@ -1,36 +1,87 @@
 ---
 // The "report a problem" form for one app (docs/reports.md, "The pages"): /report/surfworld and /report/doopwatcher are
 // thin pages around this. It sends a `problem` report to /api/report/<app> on this same origin, so it needs no CORS.
+//
+// mode="uninstall" is the uninstall survey (/uninstall/<app>, opened by the app's own uninstall step): the same form
+// and the same `problem` report, asking why instead of what happened. The answer travels as context.reason (one of
+// UNINSTALL_REASONS' slugs) under the signature "uninstall survey"; the note is optional and there are no files.
 import { APPS, type AppSlug, LIMITS } from "../../worker/reports/contract";
 import SendButton3D from "../islands/SendButton3D";
 
 interface Props {
   app: AppSlug;
+  mode?: "problem" | "uninstall";
 }
-const { app } = Astro.props;
+const { app, mode = "problem" } = Astro.props;
 const title = APPS[app].title;
+const survey = mode === "uninstall";
+// slug (what is stored) -> what the person reads. Slugs are never renamed: stored answers are counted by them.
+const UNINSTALL_REASONS = [
+  ["not-working", "It didn't work, or didn't work with my game"],
+  ["setup", "It was too hard to set up"],
+  ["missing-feature", "It's missing something I need"],
+  ["ads", "Too many ads"],
+  ["performance", "It slowed down my game or stream"],
+  ["trying", "I was only trying it out"],
+  ["switched", "I'm using something else instead"],
+  ["other", "Something else"],
+] as const;
 ---
 
 <div class="report-page mx-auto max-w-2xl font-fixel">
   <h1 class="text-plate w-fit text-subtitles2 text-3xl md:text-4xl font-semibold">
-    Report a problem
+    {survey ? "Before you go" : "Report a problem"}
   </h1>
-  <p class="text-plate w-fit mt-3 text-accLiteGreen text-xl md:text-2xl italic font-source4">with {title}</p>
+  <p class="text-plate w-fit mt-3 text-accLiteGreen text-xl md:text-2xl italic font-source4">
+    {survey ? `you uninstalled ${title}` : `with ${title}`}
+  </p>
 
-  <form id="report-form" class="report-form mt-8 space-y-6" data-app={app} novalidate>
+  <form id="report-form" class="report-form mt-8 space-y-6" data-app={app} data-mode={mode} novalidate>
+    {
+      survey && (
+        <fieldset id="rf-reasons" class="rf-reasons space-y-2">
+          <legend class="text-plate block w-fit text-subtitles text-lg md:text-xl font-medium">
+            Why did you uninstall it? <span class="text-accRed">*</span>
+          </legend>
+          <div class="text-plate rf-reason-list">
+            {UNINSTALL_REASONS.map(([slug, label]) => (
+              <label class="rf-reason">
+                <input type="radio" name="reason" value={slug} />
+                <span>{label}</span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
+      )
+    }
+
     <div class="space-y-2">
       <label for="rf-note" class="text-plate block w-fit text-subtitles text-lg md:text-xl font-medium">
-        What happened? <span class="text-accRed">*</span>
+        {
+          survey ? (
+            <Fragment>
+              Anything else? <span class="text-skyBlue text-base">(optional)</span>
+            </Fragment>
+          ) : (
+            <Fragment>
+              What happened? <span class="text-accRed">*</span>
+            </Fragment>
+          )
+        }
       </label>
       <textarea
         id="rf-note"
         name="note"
-        class="rf-input w-full min-h-40"
-        required
+        class:list={["rf-input w-full", survey ? "min-h-28" : "min-h-40"]}
+        required={!survey}
         maxlength={LIMITS.noteChars}
-        placeholder="What you were doing, what you expected, and what happened instead."></textarea>
+        placeholder={survey
+          ? "What would have made you keep it?"
+          : "What you were doing, what you expected, and what happened instead."}></textarea>
     </div>
 
+    {
+      !survey && (
     <div class="space-y-2">
       <label for="rf-file" class="text-plate block w-fit text-subtitles text-lg md:text-xl font-medium">
         Crash samples <span class="text-skyBlue text-base">(optional, up to 3 screenshots or text files)</span>
@@ -47,14 +98,19 @@ const title = APPS[app].title;
       </div>
       <ul id="rf-files" class="rf-files text-plate hidden" aria-label="Crash samples to send"></ul>
     </div>
+      )
+    }
 
     <p class="text-plate text-creamTan2 text-base">
-      Sending this stores what you write here, anything you attach, your browser and system, the network and country
-      it came from, and a random number this browser keeps so that its reports can be grouped, for 90 days.
+      {
+        survey
+          ? "Sending this stores your answer, anything you write here, your browser and system, the network and country it came from, and a random number this browser keeps so that its answers can be grouped, for 90 days."
+          : "Sending this stores what you write here, anything you attach, your browser and system, the network and country it came from, and a random number this browser keeps so that its reports can be grouped, for 90 days."
+      }
     </p>
 
     <div class="flex flex-wrap items-center gap-4">
-      <SendButton3D client:load id="rf-send" />
+      <SendButton3D client:load id="rf-send" label={survey ? "Send answer" : "Send report"} />
       <p id="rf-status" class="rf-status text-plate hidden" role="status" aria-live="polite"></p>
     </div>
   </form>
@@ -83,6 +139,48 @@ const title = APPS[app].title;
   }
   .rf-input[aria-invalid="true"] {
     border-color: theme("colors.accRed");
+  }
+  /* The uninstall survey's answers: one radio per line, the whole line clickable. */
+  .rf-reasons {
+    border: 0;
+    padding: 0;
+    margin: 0;
+    min-width: 0;
+  }
+  .rf-reason-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
+    padding: 0.5rem 0.7rem;
+    border: 2px solid transparent;
+    border-radius: 0.375rem;
+  }
+  .rf-reasons[aria-invalid="true"] .rf-reason-list {
+    border-color: theme("colors.accRed");
+  }
+  .rf-reason {
+    display: flex;
+    align-items: center;
+    gap: 0.7rem;
+    padding: 0.3rem 0.4rem;
+    border-radius: 0.375rem;
+    color: theme("textColor.white");
+    font-size: 1.05rem;
+    cursor: pointer;
+  }
+  .rf-reason:hover {
+    background-color: theme("colors.termBack1");
+  }
+  .rf-reason input {
+    flex: none;
+    width: 1.15rem;
+    height: 1.15rem;
+    accent-color: theme("colors.accOrange");
+    cursor: pointer;
+  }
+  .rf-reason input:focus-visible {
+    outline: 3px solid theme("colors.subtitles2");
+    outline-offset: 2px;
   }
   .rf-file::file-selector-button {
     margin-right: 0.75rem;
@@ -391,8 +489,13 @@ const title = APPS[app].title;
     if (!isApp(appName)) return;
     const app: AppSlug = appName;
 
+    // The uninstall survey (mode="uninstall"): a reason instead of a required note, and no crash samples.
+    const survey = form.dataset.mode === "uninstall";
+    const reasons = form.querySelector<HTMLFieldSetElement>("#rf-reasons");
+    reasons?.addEventListener("change", () => reasons.removeAttribute("aria-invalid"));
+
     const note = form.querySelector<HTMLTextAreaElement>("#rf-note")!;
-    const file = form.querySelector<HTMLInputElement>("#rf-file")!;
+    const file = form.querySelector<HTMLInputElement>("#rf-file");
     const send = form.querySelector<HTMLButtonElement>("#rf-send")!;
     const status = form.querySelector<HTMLElement>("#rf-status")!;
 
@@ -422,12 +525,13 @@ const title = APPS[app].title;
     note.addEventListener("input", () => note.removeAttribute("aria-invalid"));
 
     // Crash samples: the list under the field is the truth; the file input is only a way to add to it.
-    const list = form.querySelector<HTMLUListElement>("#rf-files")!;
+    const list = form.querySelector<HTMLUListElement>("#rf-files");
     const attachments: Attachment[] = [];
     let preparing: Promise<void> = Promise.resolve();
     let pasted = 0;
 
     const render = () => {
+      if (!list || !file) return; // the survey has no crash samples
       list.replaceChildren();
       attachments.forEach((a, i) => {
         const li = document.createElement("li");
@@ -484,9 +588,9 @@ const title = APPS[app].title;
       return preparing;
     };
 
-    file.addEventListener("change", () => {
-      const picked = [...(file.files ?? [])];
-      file.value = ""; // so the same file can be chosen again after it is removed
+    file?.addEventListener("change", () => {
+      const picked = [...(file!.files ?? [])];
+      file!.value = ""; // so the same file can be chosen again after it is removed
       if (picked.length) void add(picked, false);
     });
 
@@ -494,7 +598,7 @@ const title = APPS[app].title;
     note.addEventListener("paste", (event) => {
       const data = event.clipboardData;
       const images = [...(data?.files ?? [])].filter((f) => f.type.startsWith("image/"));
-      if (!images.length) return;
+      if (!images.length || survey) return;
       if (!data?.types.includes("text/plain")) event.preventDefault();
       void add(images, true);
     });
@@ -504,7 +608,13 @@ const title = APPS[app].title;
       if (send.disabled) return;
 
       const noteText = note.value.trim();
-      if (!noteText) return invalid(note, "Please say what happened.");
+      const reason = survey ? (form.querySelector<HTMLInputElement>('input[name="reason"]:checked')?.value ?? "") : "";
+      if (survey && !reason) {
+        reasons?.setAttribute("aria-invalid", "true");
+        reasons?.querySelector<HTMLInputElement>("input")?.focus();
+        return show("refused", "Please pick the answer that fits best.");
+      }
+      if (!survey && !noteText) return invalid(note, "Please say what happened.");
       if ([...noteText].length > LIMITS.noteChars) return invalid(note, `Please keep it under ${LIMITS.noteChars} characters.`);
 
       await preparing; // a screenshot still being made smaller
@@ -515,12 +625,12 @@ const title = APPS[app].title;
         app,
         build: buildName,
         kind: "problem",
-        signature: "report page",
+        signature: survey ? "uninstall survey" : "report page",
         when: new Date().toISOString(),
         install: installId(),
         session: hex(8),
         platform: platform(),
-        context: { via: "report page", files: files.length },
+        context: survey ? { via: "uninstall survey", reason } : { via: "report page", files: files.length },
         note: noteText,
         log: [],
         ...(files.length ? { files } : {}),
@@ -548,7 +658,8 @@ const title = APPS[app].title;
         const answer = ((await response.json().catch(() => null)) ?? {}) as { ok?: unknown; id?: unknown; error?: unknown };
         if (response.ok && answer.ok && typeof answer.id === "string") {
           stored = true;
-          show("sent", "Sent, thank you. If you talk to me about it, this is its number:", answer.id);
+          if (survey) show("sent", "Sent, thank you. That helps.");
+          else show("sent", "Sent, thank you. If you talk to me about it, this is its number:", answer.id);
           form.reset();
           attachments.length = 0;
           render();
