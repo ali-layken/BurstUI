@@ -215,6 +215,17 @@ look (what happened, and up to 3 "crash samples": screenshots or text files), se
 `problem` report to the same address. It says in one plain sentence what is sent and that
 it is kept 90 days.
 
+`/uninstall/doopwatcher`: the uninstall survey, the same form in a second mode
+(`ReportForm`'s `mode="uninstall"`). DoopWatcher's uninstall step opens it in the default
+browser as `/report/doopwatcher?build=…&from=uninstall`, and that page sends a visit with
+`from=uninstall` on to the survey, keeping only `?build=…`. It asks why (one answer out of a fixed list) and, optionally,
+anything else, and sends an ordinary `problem` report: signature `uninstall survey`,
+`context.via` `uninstall survey`, `context.reason` one of `not-working`, `setup`,
+`missing-feature`, `ads`, `performance`, `trying`, `switched`, `other`; the note may be
+empty and there are no files. Nothing new is stored and no table changes: read them with
+`npm run reports -- list --signature "uninstall survey"`. The reason slugs are never
+renamed, since stored answers are counted by them.
+
 ## Server details
 
 What `worker/reports/` does where the text above leaves room. The numbers live in

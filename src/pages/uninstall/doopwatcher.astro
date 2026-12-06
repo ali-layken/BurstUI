@@ -1,0 +1,15 @@
+---
+// Where DoopWatcher's uninstall step sends the browser (its manifest's uninstall_window ->
+// overwolf/uninstall-survey.js), with ?build=<build name> and nothing else in the address.
+import Base from "../../layouts/Base.astro";
+import ReportForm from "../../components/ReportForm.astro";
+---
+
+<Base
+  title="Before you go - DoopWatcher"
+  description="Tell me why you uninstalled DoopWatcher."
+  path="/uninstall/doopwatcher"
+  robots="noindex"
+>
+  <ReportForm app="doopwatcher" mode="uninstall" />
+</Base>
