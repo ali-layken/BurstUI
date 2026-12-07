@@ -408,8 +408,11 @@ A request with an `Origin` header that is an http or https origin other than thi
 own, or `Origin: null` (a sandboxed frame, a `file:` page), gets 403, and so does its
 preflight. A request with no `Origin` (the game, curl) and one from another scheme (an
 Overwolf app's page is `overwolf-extension://<its id>`; we do not know the id, which is why
-the rule is by scheme) is allowed, and the answer echoes its origin instead of `*`. This
-removes one thing only: a web page making each of its visitors' browsers send reports.
+the rule is by scheme) is allowed, and the answer echoes its origin instead of `*`. One
+https origin is also allowed: `https://www.overwolf.com/<40-letter app id>`, which is what
+Overwolf's Windows client puts on the wire in place of `overwolf-extension://<id>`. A web
+page cannot send it, because a browser's `Origin` never has a path; it is answered with `*`.
+This removes one thing only: a web page making each of its visitors' browsers send reports.
 Anything that is not a browser can leave `Origin` out, and is held by the limits above.
 
 ## Cleaning up

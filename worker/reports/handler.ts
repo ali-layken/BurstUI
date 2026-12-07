@@ -26,11 +26,19 @@ const CORS_BASE: Record<string, string> = {
  * app's page is overwolf-extension://<its id>): yes; we do not know that id, so the rule is by scheme. The answer
  * echoes the allowed origin rather than "*". This only removes borrowed browsers: anything that is not a browser can
  * leave Origin out (docs/reports.md, "Who may send").
+ *
+ * One exception. Overwolf's Windows client rewrites the header on the wire: a page at overwolf-extension://<id> sends
+ * "https://www.overwolf.com/<id>" (seen live, Overwolf 0.317, 2026-12-07; under Proton it sends the real origin). No
+ * web page can send that, because a browser's Origin never has a path. The browser still checks the answer against
+ * the page's real origin, which this header does not give us for certain, so that case is answered with "*".
  */
+const OVERWOLF_WINDOWS_ORIGIN = /^https:\/\/www\.overwolf\.com\/[a-p]{40}$/;
+
 export function originRule(request: Request): { ok: true; allow: string } | { ok: false } {
   const origin = request.headers.get("origin");
   if (origin === null) return { ok: true, allow: "*" };
   if (origin === "null") return { ok: false };
+  if (OVERWOLF_WINDOWS_ORIGIN.test(origin)) return { ok: true, allow: "*" };
   let url: URL;
   try {
     url = new URL(origin);

@@ -171,6 +171,14 @@ test("only this site's pages, other schemes and non-browsers may send", async ()
   assert.equal(ok.status, 204);
   assert.equal(ok.headers.get("access-control-allow-origin"), "overwolf-extension://abc");
   assert.match(ok.headers.get("vary"), /Origin/);
+
+  // Overwolf's Windows client sends this in place of overwolf-extension://<id>; a bare overwolf.com page may not.
+  const windows = await preflight("https://www.overwolf.com/ijdnlioabmkdniiidaialnlhogojnakafgdhjahm");
+  assert.equal(windows.status, 204);
+  assert.equal(windows.headers.get("access-control-allow-origin"), "*");
+  assert.equal((await post("https://www.overwolf.com/ijdnlioabmkdniiidaialnlhogojnakafgdhjahm")).status, 200);
+  assert.equal((await preflight("https://www.overwolf.com")).status, 403);
+  assert.equal((await preflight("https://www.overwolf.com/apps")).status, 403);
 });
 
 test("a build number of a million or more is refused", async () => {
