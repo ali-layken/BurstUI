@@ -41,6 +41,43 @@ function watchScrollFades(el: HTMLElement, on: boolean) {
   fadeObservers.set(el, ro);
 }
 
+// The wide layout's sidebar is sticky and has no scrollbar, so all of it has to fit in the window's height.
+const NAV_TOP = 96; // styles.css .wide-nav `top: 6rem`, kept whenever the sidebar fits under it
+const NAV_EDGE = 16; // the least space left above and below it
+const NAV_MIN_ZOOM = 0.55; // below this the text is too small to read; a window that short cuts the sidebar off instead
+
+/**
+ * Fit the wide sidebar (#wide-nav-container) to the window's height: first by moving it up from its 6rem offset, then,
+ * when it is taller than the window, by scaling the whole panel down (CSS zoom, so its layout shrinks with it and the
+ * content panel gets the width back). Does nothing in the narrow layout, where the drawer scrolls.
+ */
+function fitWideNav() {
+  const nav = document.getElementById("wide-nav-container");
+  if (!nav) return;
+  if (!nav.classList.contains("wide-nav")) {
+    nav.style.zoom = "";
+    nav.style.top = "";
+    return;
+  }
+  const before = nav.style.zoom;
+  nav.style.zoom = "1";
+  const natural = nav.offsetHeight; // at full size
+  nav.style.zoom = before;
+  if (!natural) return;
+  // Before the page is scrolled the sidebar sits where the row starts (the layout's own top padding), not at its
+  // sticky offset, so that is the least it can be from the top.
+  const row = nav.parentElement;
+  const rowTop = row ? row.getBoundingClientRect().top + globalThis.scrollY + parseFloat(getComputedStyle(row).paddingTop) : 0;
+  const least = Math.max(NAV_EDGE, rowTop);
+  const zoom = Math.max(NAV_MIN_ZOOM, Math.min(1, (globalThis.innerHeight - least - NAV_EDGE) / natural));
+  const top = Math.min(NAV_TOP, Math.max(least, globalThis.innerHeight - natural * zoom - NAV_EDGE));
+  const zoomValue = zoom === 1 ? "" : zoom.toFixed(3);
+  // `top` is a length on the zoomed element, so it is scaled too: divide to land on the intended screen offset.
+  const topValue = zoom === 1 && top === NAV_TOP ? "" : `${(top / zoom).toFixed(1)}px`;
+  if (nav.style.zoom !== zoomValue) nav.style.zoom = zoomValue;
+  if (nav.style.top !== topValue) nav.style.top = topValue;
+}
+
 /**
  * Moves the sidebar (#site-nav-container) between the wide layout's sticky column and the narrow layout's bottom
  * drawer, and builds the drawer and its toggle. Renders nothing itself. Styles live in styles.css (.drawer*) rather
@@ -61,6 +98,20 @@ export default function ResizeDetector(): JSX.Element {
     };
     globalThis.addEventListener("resize", updateScreenSize);
     return () => globalThis.removeEventListener("resize", updateScreenSize);
+  }, []);
+
+  // Keep the wide sidebar fitted: on window resizes, and when its content changes height (fonts loading, a post's
+  // table of contents, the 3D back button mounting).
+  useEffect(() => {
+    globalThis.addEventListener("resize", fitWideNav);
+    const content = document.getElementById("site-nav-container");
+    const ro = new ResizeObserver(fitWideNav);
+    if (content) ro.observe(content);
+    fitWideNav();
+    return () => {
+      globalThis.removeEventListener("resize", fitWideNav);
+      ro.disconnect();
+    };
   }, []);
 
   useEffect(() => {
@@ -117,6 +168,7 @@ export default function ResizeDetector(): JSX.Element {
       }
     }
 
+    fitWideNav();
     // Islands inside the moved sidebar (BackButton3D, the 3D title) re-measure on resize.
     globalThis.dispatchEvent(new Event("resize"));
   }, [isNarrow, isOpen]);
