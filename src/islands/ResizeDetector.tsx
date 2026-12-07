@@ -45,44 +45,48 @@ function watchScrollFades(el: HTMLElement, on: boolean) {
 const NAV_TOP = 96; // styles.css .wide-nav `top: 6rem`, kept whenever the sidebar fits under it
 const NAV_EDGE = 16; // the least space left above and below it
 const NAV_MAX_SHARE = 0.4; // the most of the window's width it may take, so the content panel keeps the larger part
-const NAV_MIN_ZOOM = 0.55; // below this the text is too small to read; a window that short cuts the sidebar off instead
+const NAV_MIN_ZOOM = 0.55; // the smallest scale: below this the text is too small to read; a window that short cuts the sidebar off instead
 
 /**
  * Fit the wide sidebar (#wide-nav-container) to the window. Height: first by moving it up from its 6rem offset, then,
  * when it is taller than the window, by scaling the whole panel down. Width: scaled down so it takes at most
- * NAV_MAX_SHARE of the window (it is 31.75rem at full size, more than half of a 900px window). Scaling is CSS zoom,
- * so its lines break exactly as at full size and the content panel gets the width back. Does nothing in the narrow
- * layout, where the drawer scrolls.
+ * NAV_MAX_SHARE of the window (it is 31.75rem at full size, more than half of a 900px window). Its lines break exactly
+ * as at full size. Does nothing in the narrow layout, where the drawer scrolls.
+ *
+ * The scaling is a transform from the top left corner, with negative right and bottom margins giving the freed space
+ * back to the layout (so the content panel widens). Not CSS zoom: Firefox (161) draws the panel's border-image frame
+ * without its right and bottom edges on a zoomed element.
  */
 function fitWideNav() {
   const nav = document.getElementById("wide-nav-container");
   if (!nav) return;
-  if (!nav.classList.contains("wide-nav")) {
-    nav.style.zoom = "";
-    nav.style.top = "";
-    return;
-  }
-  const before = nav.style.zoom;
-  nav.style.zoom = "1";
-  const natural = nav.offsetHeight; // at full size
+  const set = (scale: number, top: string) => {
+    const scaled = scale !== 1;
+    const values = {
+      transform: scaled ? `scale(${scale.toFixed(4)})` : "",
+      transformOrigin: scaled ? "top left" : "",
+      marginRight: scaled ? `${(-nav.offsetWidth * (1 - scale)).toFixed(1)}px` : "",
+      marginBottom: scaled ? `${(-nav.offsetHeight * (1 - scale)).toFixed(1)}px` : "",
+      top,
+    };
+    for (const [k, v] of Object.entries(values) as [keyof typeof values, string][]) if (nav.style[k] !== v) nav.style[k] = v;
+  };
+  if (!nav.classList.contains("wide-nav")) return set(1, "");
+  // offsetWidth / offsetHeight are the full size: a transform does not change them.
+  const natural = nav.offsetHeight;
   const naturalWidth = nav.offsetWidth;
-  nav.style.zoom = before;
-  if (!natural) return;
+  if (!natural || !naturalWidth) return;
   // Before the page is scrolled the sidebar sits where the row starts (the layout's own top padding), not at its
   // sticky offset, so that is the least it can be from the top.
   const row = nav.parentElement;
   const rowTop = row ? row.getBoundingClientRect().top + globalThis.scrollY + parseFloat(getComputedStyle(row).paddingTop) : 0;
   const least = Math.max(NAV_EDGE, rowTop);
-  const zoom = Math.max(
+  const scale = Math.max(
     NAV_MIN_ZOOM,
     Math.min(1, (globalThis.innerHeight - least - NAV_EDGE) / natural, (globalThis.innerWidth * NAV_MAX_SHARE) / naturalWidth),
   );
-  const top = Math.min(NAV_TOP, Math.max(least, globalThis.innerHeight - natural * zoom - NAV_EDGE));
-  const zoomValue = zoom === 1 ? "" : zoom.toFixed(3);
-  // `top` is a length on the zoomed element, so it is scaled too: divide to land on the intended screen offset.
-  const topValue = zoom === 1 && top === NAV_TOP ? "" : `${(top / zoom).toFixed(1)}px`;
-  if (nav.style.zoom !== zoomValue) nav.style.zoom = zoomValue;
-  if (nav.style.top !== topValue) nav.style.top = topValue;
+  const top = Math.min(NAV_TOP, Math.max(least, globalThis.innerHeight - natural * scale - NAV_EDGE));
+  set(scale, scale === 1 && top === NAV_TOP ? "" : `${top.toFixed(1)}px`);
 }
 
 /**
