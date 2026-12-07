@@ -44,12 +44,15 @@ function watchScrollFades(el: HTMLElement, on: boolean) {
 // The wide layout's sidebar is sticky and has no scrollbar, so all of it has to fit in the window's height.
 const NAV_TOP = 96; // styles.css .wide-nav `top: 6rem`, kept whenever the sidebar fits under it
 const NAV_EDGE = 16; // the least space left above and below it
+const NAV_MAX_SHARE = 0.4; // the most of the window's width it may take, so the content panel keeps the larger part
 const NAV_MIN_ZOOM = 0.55; // below this the text is too small to read; a window that short cuts the sidebar off instead
 
 /**
- * Fit the wide sidebar (#wide-nav-container) to the window's height: first by moving it up from its 6rem offset, then,
- * when it is taller than the window, by scaling the whole panel down (CSS zoom, so its layout shrinks with it and the
- * content panel gets the width back). Does nothing in the narrow layout, where the drawer scrolls.
+ * Fit the wide sidebar (#wide-nav-container) to the window. Height: first by moving it up from its 6rem offset, then,
+ * when it is taller than the window, by scaling the whole panel down. Width: scaled down so it takes at most
+ * NAV_MAX_SHARE of the window (it is 31.75rem at full size, more than half of a 900px window). Scaling is CSS zoom,
+ * so its lines break exactly as at full size and the content panel gets the width back. Does nothing in the narrow
+ * layout, where the drawer scrolls.
  */
 function fitWideNav() {
   const nav = document.getElementById("wide-nav-container");
@@ -62,6 +65,7 @@ function fitWideNav() {
   const before = nav.style.zoom;
   nav.style.zoom = "1";
   const natural = nav.offsetHeight; // at full size
+  const naturalWidth = nav.offsetWidth;
   nav.style.zoom = before;
   if (!natural) return;
   // Before the page is scrolled the sidebar sits where the row starts (the layout's own top padding), not at its
@@ -69,7 +73,10 @@ function fitWideNav() {
   const row = nav.parentElement;
   const rowTop = row ? row.getBoundingClientRect().top + globalThis.scrollY + parseFloat(getComputedStyle(row).paddingTop) : 0;
   const least = Math.max(NAV_EDGE, rowTop);
-  const zoom = Math.max(NAV_MIN_ZOOM, Math.min(1, (globalThis.innerHeight - least - NAV_EDGE) / natural));
+  const zoom = Math.max(
+    NAV_MIN_ZOOM,
+    Math.min(1, (globalThis.innerHeight - least - NAV_EDGE) / natural, (globalThis.innerWidth * NAV_MAX_SHARE) / naturalWidth),
+  );
   const top = Math.min(NAV_TOP, Math.max(least, globalThis.innerHeight - natural * zoom - NAV_EDGE));
   const zoomValue = zoom === 1 ? "" : zoom.toFixed(3);
   // `top` is a length on the zoomed element, so it is scaled too: divide to land on the intended screen offset.
